@@ -24,7 +24,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		3FAF5A7B2C27CDDA00EA3B69 /* WindowPlacer */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = WindowPlacer; sourceTree = BUILT_PRODUCTS_DIR; };
+		3FAF5A7B2C27CDDA00EA3B69 /* ChromeAppBoost */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = ChromeAppBoost; sourceTree = BUILT_PRODUCTS_DIR; };
 		3FAF5A7E2C27CDDA00EA3B69 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -43,7 +43,7 @@
 		3FAF5A722C27CDDA00EA3B69 = {
 			isa = PBXGroup;
 			children = (
-				3FAF5A7D2C27CDDA00EA3B69 /* WindowPlacer */,
+				3FAF5A7D2C27CDDA00EA3B69 /* ChromeAppBoost */,
 				3FAF5A7C2C27CDDA00EA3B69 /* Products */,
 				7320C5C99F8A2DABE27FAB85 /* Frameworks */,
 			);
@@ -52,17 +52,17 @@
 		3FAF5A7C2C27CDDA00EA3B69 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				3FAF5A7B2C27CDDA00EA3B69 /* WindowPlacer */,
+				3FAF5A7B2C27CDDA00EA3B69 /* ChromeAppBoost */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
-		3FAF5A7D2C27CDDA00EA3B69 /* WindowPlacer */ = {
+		3FAF5A7D2C27CDDA00EA3B69 /* ChromeAppBoost */ = {
 			isa = PBXGroup;
 			children = (
 				3FAF5A7E2C27CDDA00EA3B69 /* main.swift */,
 			);
-			path = WindowPlacer;
+			path = ChromeAppBoost;
 			sourceTree = "<group>";
 		};
 		7320C5C99F8A2DABE27FAB85 /* Frameworks */ = {
@@ -75,9 +75,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		3FAF5A7A2C27CDDA00EA3B69 /* WindowPlacer */ = {
+		3FAF5A7A2C27CDDA00EA3B69 /* ChromeAppBoost */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 3FAF5A822C27CDDA00EA3B69 /* Build configuration list for PBXNativeTarget "WindowPlacer" */;
+			buildConfigurationList = 3FAF5A822C27CDDA00EA3B69 /* Build configuration list for PBXNativeTarget "ChromeAppBoost" */;
 			buildPhases = (
 				3FAF5A772C27CDDA00EA3B69 /* Sources */,
 				3FAF5A782C27CDDA00EA3B69 /* Frameworks */,
@@ -87,9 +87,9 @@
 			);
 			dependencies = (
 			);
-			name = WindowPlacer;
-			productName = WindowPlacer;
-			productReference = 3FAF5A7B2C27CDDA00EA3B69 /* WindowPlacer */;
+			name = ChromeAppBoost;
+			productName = ChromeAppBoost;
+			productReference = 3FAF5A7B2C27CDDA00EA3B69 /* ChromeAppBoost */;
 			productType = "com.apple.product-type.tool";
 		};
 /* End PBXNativeTarget section */
@@ -107,7 +107,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 3FAF5A762C27CDDA00EA3B69 /* Build configuration list for PBXProject "WindowPlacer" */;
+			buildConfigurationList = 3FAF5A762C27CDDA00EA3B69 /* Build configuration list for PBXProject "ChromeAppBoost" */;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -123,7 +123,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				3FAF5A7A2C27CDDA00EA3B69 /* WindowPlacer */,
+				3FAF5A7A2C27CDDA00EA3B69 /* ChromeAppBoost */,
 			);
 		};
 /* End PBXProject section */
@@ -279,7 +279,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		3FAF5A762C27CDDA00EA3B69 /* Build configuration list for PBXProject "WindowPlacer" */ = {
+		3FAF5A762C27CDDA00EA3B69 /* Build configuration list for PBXProject "ChromeAppBoost" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				3FAF5A802C27CDDA00EA3B69 /* Debug */,
@@ -288,7 +288,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		3FAF5A822C27CDDA00EA3B69 /* Build configuration list for PBXNativeTarget "WindowPlacer" */ = {
+		3FAF5A822C27CDDA00EA3B69 /* Build configuration list for PBXNativeTarget "ChromeAppBoost" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				3FAF5A832C27CDDA00EA3B69 /* Debug */,

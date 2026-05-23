@@ -1,5 +1,5 @@
-PROJECT_NAME = WindowPlacer
-SCHEME_NAME = WindowPlacer
+PROJECT_NAME = ChromeAppBoost
+SCHEME_NAME = ChromeAppBoost
 
 build:
 	xcodebuild -project $(PROJECT_NAME).xcodeproj \

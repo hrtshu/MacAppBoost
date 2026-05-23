@@ -165,7 +165,7 @@ func checkAccessibilityPermissions() -> Bool {
     let trusted = AXIsProcessTrusted()
     if !trusted {
         let alert = NSAlert()
-        alert.messageText = "WindowPlacerにアクセシビリティ権限が必要です"
+        alert.messageText = "ChromeAppBoostにアクセシビリティ権限が必要です"
         alert.informativeText = "システム環境設定 > セキュリティとプライバシー > プライバシー > アクセシビリティで、このアプリケーションを許可してください。"
         alert.alertStyle = .warning
         alert.addButton(withTitle: "設定を開く")
