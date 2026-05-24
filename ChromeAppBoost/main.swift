@@ -61,6 +61,8 @@ func checkAccessibilityPermissions() {
 class AppDelegate: NSObject, NSApplicationDelegate {
   private var targetBundleIdentifier: String?
   private var hideHotKey: HotKey?
+  private var pinHotKey: HotKey?
+  private var isPinned: Bool = false
 
   @objc
   func activateOrLaunchTargetApp() {
@@ -111,8 +113,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     else { return }
     if activatedApp.bundleIdentifier == bundleId {
       registerHideHotKey()
+      registerPinHotKey()
     } else {
       unregisterHideHotKey()
+      unregisterPinHotKey()
     }
   }
 
@@ -121,9 +125,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     guard let bundleId = targetBundleIdentifier,
           let deactivatedApp = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
           deactivatedApp.bundleIdentifier == bundleId,
-          !deactivatedApp.isHidden
+          !deactivatedApp.isHidden,
+          !isPinned
     else { return }
     deactivatedApp.hide()
+  }
+
+  @objc
+  func handleAppTermination(_ notification: Notification) {
+    guard let bundleId = targetBundleIdentifier,
+          let terminatedApp = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+          terminatedApp.bundleIdentifier == bundleId
+    else { return }
+    isPinned = false
+  }
+
+  @objc
+  func togglePin() {
+    isPinned.toggle()
   }
 
   private func registerHideHotKey() {
@@ -140,6 +159,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   private func unregisterHideHotKey() {
     hideHotKey?.unregister()
     hideHotKey = nil
+  }
+
+  private func registerPinHotKey() {
+    guard pinHotKey == nil else { return }
+    let combo = KeyCombo(key: .quote, cocoaModifiers: [.command])
+    let hotKey = HotKey(
+      identifier: "CommandQuote", keyCombo: combo, target: self,
+      action: #selector(togglePin)
+    )
+    hotKey.register()
+    pinHotKey = hotKey
+  }
+
+  private func unregisterPinHotKey() {
+    pinHotKey?.unregister()
+    pinHotKey = nil
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -166,6 +201,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       self,
       selector: #selector(handleAppDeactivation(_:)),
       name: NSWorkspace.didDeactivateApplicationNotification,
+      object: nil
+    )
+    NSWorkspace.shared.notificationCenter.addObserver(
+      self,
+      selector: #selector(handleAppTermination(_:)),
+      name: NSWorkspace.didTerminateApplicationNotification,
       object: nil
     )
 
