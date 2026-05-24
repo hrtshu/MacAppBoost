@@ -116,6 +116,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
+  @objc
+  func handleAppDeactivation(_ notification: Notification) {
+    guard let bundleId = targetBundleIdentifier,
+          let deactivatedApp = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+          deactivatedApp.bundleIdentifier == bundleId,
+          !deactivatedApp.isHidden
+    else { return }
+    deactivatedApp.hide()
+  }
+
   private func registerHideHotKey() {
     guard hideHotKey == nil else { return }
     let combo = KeyCombo(key: .w, cocoaModifiers: [.command])
@@ -150,6 +160,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       self,
       selector: #selector(handleAppActivation(_:)),
       name: NSWorkspace.didActivateApplicationNotification,
+      object: nil
+    )
+    NSWorkspace.shared.notificationCenter.addObserver(
+      self,
+      selector: #selector(handleAppDeactivation(_:)),
+      name: NSWorkspace.didDeactivateApplicationNotification,
       object: nil
     )
 
