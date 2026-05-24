@@ -96,46 +96,80 @@ final class PinOverlayWindow: NSPanel {
   }
 }
 
-final class WindowTracker {
+final class ApplicationTracker {
+  private let appRef: AXUIElement
   private var observer: AXObserver?
-  private let axWindow: AXUIElement
-  private let callback: () -> Void
+  private var trackedWindow: AXUIElement?
+  private let onChange: () -> Void
 
-  init?(processIdentifier: pid_t, axWindow: AXUIElement, callback: @escaping () -> Void) {
-    self.axWindow = axWindow
-    self.callback = callback
+  var focusedWindow: AXUIElement? { trackedWindow }
+
+  init?(processIdentifier: pid_t, onChange: @escaping () -> Void) {
+    self.appRef = AXUIElementCreateApplication(processIdentifier)
+    self.onChange = onChange
 
     var rawObserver: AXObserver?
-    let createResult = AXObserverCreate(processIdentifier, WindowTracker.observerCallback, &rawObserver)
-    guard createResult == .success, let observer = rawObserver else { return nil }
+    guard AXObserverCreate(processIdentifier, ApplicationTracker.observerCallback, &rawObserver) == .success,
+          let observer = rawObserver
+    else { return nil }
     self.observer = observer
 
     let refcon = Unmanaged.passUnretained(self).toOpaque()
-    AXObserverAddNotification(observer, axWindow, kAXMovedNotification as CFString, refcon)
-    AXObserverAddNotification(observer, axWindow, kAXResizedNotification as CFString, refcon)
+    AXObserverAddNotification(observer, appRef, kAXFocusedWindowChangedNotification as CFString, refcon)
 
     CFRunLoopAddSource(
       CFRunLoopGetMain(),
       AXObserverGetRunLoopSource(observer),
       .commonModes
     )
+
+    attachWindowNotifications()
   }
 
-  private static let observerCallback: AXObserverCallback = { _, _, _, refcon in
+  func refresh() {
+    detachWindowNotifications()
+    attachWindowNotifications()
+  }
+
+  private static let observerCallback: AXObserverCallback = { _, _, notification, refcon in
     guard let refcon = refcon else { return }
-    let tracker = Unmanaged<WindowTracker>.fromOpaque(refcon).takeUnretainedValue()
-    tracker.callback()
+    let tracker = Unmanaged<ApplicationTracker>.fromOpaque(refcon).takeUnretainedValue()
+    if (notification as String) == (kAXFocusedWindowChangedNotification as String) {
+      tracker.detachWindowNotifications()
+      tracker.attachWindowNotifications()
+    }
+    tracker.onChange()
+  }
+
+  private func attachWindowNotifications() {
+    var windowRef: AnyObject?
+    guard AXUIElementCopyAttributeValue(appRef, kAXFocusedWindowAttribute as CFString, &windowRef) == .success,
+          let window = windowRef,
+          let observer = observer
+    else { return }
+    let axWindow = window as! AXUIElement
+    trackedWindow = axWindow
+    let refcon = Unmanaged.passUnretained(self).toOpaque()
+    AXObserverAddNotification(observer, axWindow, kAXMovedNotification as CFString, refcon)
+    AXObserverAddNotification(observer, axWindow, kAXResizedNotification as CFString, refcon)
+  }
+
+  private func detachWindowNotifications() {
+    guard let observer = observer, let window = trackedWindow else { return }
+    AXObserverRemoveNotification(observer, window, kAXMovedNotification as CFString)
+    AXObserverRemoveNotification(observer, window, kAXResizedNotification as CFString)
+    trackedWindow = nil
   }
 
   deinit {
+    detachWindowNotifications()
     guard let observer = observer else { return }
+    AXObserverRemoveNotification(observer, appRef, kAXFocusedWindowChangedNotification as CFString)
     CFRunLoopRemoveSource(
       CFRunLoopGetMain(),
       AXObserverGetRunLoopSource(observer),
       .commonModes
     )
-    AXObserverRemoveNotification(observer, axWindow, kAXMovedNotification as CFString)
-    AXObserverRemoveNotification(observer, axWindow, kAXResizedNotification as CFString)
   }
 }
 
@@ -144,7 +178,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   private var hideHotKey: HotKey?
   private var pinHotKey: HotKey?
   private var pinOverlay: PinOverlayWindow?
-  private var windowTracker: WindowTracker?
+  private var appTracker: ApplicationTracker?
   private var isPinned: Bool = false {
     didSet {
       if isPinned {
@@ -258,18 +292,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   private func showOverlayForFocusedWindow() {
-    guard let overlay = pinOverlay,
-          let bundleId = targetBundleIdentifier,
-          let app = NSWorkspace.shared.runningApplications.first(where: {
-            $0.bundleIdentifier == bundleId
-          })
-    else { return }
-    let appRef = AXUIElementCreateApplication(app.processIdentifier)
-    var windowRef: AnyObject?
-    guard AXUIElementCopyAttributeValue(appRef, kAXFocusedWindowAttribute as CFString, &windowRef) == .success,
-          let window = windowRef
-    else { return }
-    let axWindow = window as! AXUIElement
+    guard let overlay = pinOverlay, let tracker = appTracker else { return }
+    tracker.refresh()
+    guard let axWindow = tracker.focusedWindow else { return }
     updateOverlayPosition(for: axWindow)
     overlay.orderFront(nil)
   }
@@ -286,33 +311,28 @@ class AppDelegate: NSObject, NSApplicationDelegate {
           })
     else { return }
 
-    let appRef = AXUIElementCreateApplication(app.processIdentifier)
-    var windowRef: AnyObject?
-    guard AXUIElementCopyAttributeValue(appRef, kAXFocusedWindowAttribute as CFString, &windowRef) == .success,
-          let window = windowRef
-    else { return }
-    let axWindow = window as! AXUIElement
-
     let overlay = PinOverlayWindow(text: "📌 Pinned")
     pinOverlay = overlay
 
-    updateOverlayPosition(for: axWindow)
-    if !app.isHidden {
-      overlay.orderFront(nil)
+    appTracker = ApplicationTracker(processIdentifier: app.processIdentifier) { [weak self] in
+      self?.refreshOverlayPosition()
     }
 
-    windowTracker = WindowTracker(
-      processIdentifier: app.processIdentifier,
-      axWindow: axWindow
-    ) { [weak self] in
-      self?.updateOverlayPosition(for: axWindow)
+    refreshOverlayPosition()
+    if !app.isHidden {
+      overlay.orderFront(nil)
     }
   }
 
   private func teardownPinOverlay() {
     pinOverlay?.orderOut(nil)
     pinOverlay = nil
-    windowTracker = nil
+    appTracker = nil
+  }
+
+  private func refreshOverlayPosition() {
+    guard let axWindow = appTracker?.focusedWindow else { return }
+    updateOverlayPosition(for: axWindow)
   }
 
   private func updateOverlayPosition(for axWindow: AXUIElement) {
