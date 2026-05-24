@@ -1,5 +1,5 @@
-PROJECT_NAME = ChromeAppBoost
-SCHEME_NAME = ChromeAppBoost
+PROJECT_NAME = MacAppBoost
+SCHEME_NAME = MacAppBoost
 
 build:
 	xcodebuild -project $(PROJECT_NAME).xcodeproj \

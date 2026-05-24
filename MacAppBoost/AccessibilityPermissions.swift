@@ -3,7 +3,7 @@ import Cocoa
 func checkAccessibilityPermissions() {
   guard !AXIsProcessTrusted() else { return }
   let alert = NSAlert()
-  alert.messageText = "ChromeAppBoost にアクセシビリティ権限が必要です"
+  alert.messageText = "MacAppBoost にアクセシビリティ権限が必要です"
   alert.informativeText = "システム設定 > プライバシーとセキュリティ > アクセシビリティ で許可してください。"
   alert.alertStyle = .warning
   alert.addButton(withTitle: "設定を開く")

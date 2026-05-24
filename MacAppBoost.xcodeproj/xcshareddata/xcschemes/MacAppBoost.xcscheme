@@ -16,9 +16,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "3FAF5A7A2C27CDDA00EA3B69"
-               BuildableName = "ChromeAppBoost"
-               BlueprintName = "ChromeAppBoost"
-               ReferencedContainer = "container:ChromeAppBoost.xcodeproj">
+               BuildableName = "MacAppBoost"
+               BlueprintName = "MacAppBoost"
+               ReferencedContainer = "container:MacAppBoost.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -47,9 +47,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "3FAF5A7A2C27CDDA00EA3B69"
-            BuildableName = "ChromeAppBoost"
-            BlueprintName = "ChromeAppBoost"
-            ReferencedContainer = "container:ChromeAppBoost.xcodeproj">
+            BuildableName = "MacAppBoost"
+            BlueprintName = "MacAppBoost"
+            ReferencedContainer = "container:MacAppBoost.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -64,9 +64,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "3FAF5A7A2C27CDDA00EA3B69"
-            BuildableName = "ChromeAppBoost"
-            BlueprintName = "ChromeAppBoost"
-            ReferencedContainer = "container:ChromeAppBoost.xcodeproj">
+            BuildableName = "MacAppBoost"
+            BlueprintName = "MacAppBoost"
+            ReferencedContainer = "container:MacAppBoost.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>
