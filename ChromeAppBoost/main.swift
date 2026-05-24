@@ -322,7 +322,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
        })
     {
       if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundleId {
-        app.hide()
+        if !isPinned {
+          app.hide()
+        }
       } else {
         centerWindow(of: app)
         app.activate()
@@ -348,6 +350,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
   @objc
   func hideTargetApp() {
+    if isPinned {
+      togglePin()
+      return
+    }
     guard let bundleId = targetBundleIdentifier,
           let app = NSWorkspace.shared.runningApplications.first(where: {
             $0.bundleIdentifier == bundleId
