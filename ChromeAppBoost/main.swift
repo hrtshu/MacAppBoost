@@ -302,6 +302,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   @objc
   func togglePin() {
     isPinned.toggle()
+    if !isPinned {
+      hideTargetApp()
+    }
   }
 
   private func setupPinOverlay() {
