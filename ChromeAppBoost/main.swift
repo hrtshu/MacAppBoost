@@ -59,15 +59,20 @@ func checkAccessibilityPermissions() {
 }
 
 final class PinOverlayWindow: NSPanel {
-  init(text: String) {
+  init(
+    text: String,
+    fontSize: CGFloat = 11,
+    withBackground: Bool = true,
+    level: NSWindow.Level = .floating
+  ) {
     let label = NSTextField(labelWithString: text)
-    label.font = .systemFont(ofSize: 11, weight: .semibold)
+    label.font = .systemFont(ofSize: fontSize, weight: .semibold)
     label.textColor = .white
     label.alignment = .center
     label.sizeToFit()
 
-    let paddingX: CGFloat = 10
-    let paddingY: CGFloat = 5
+    let paddingX: CGFloat = withBackground ? 10 : 0
+    let paddingY: CGFloat = withBackground ? 5 : 0
     let width = label.frame.width + paddingX * 2
     let height = label.frame.height + paddingY * 2
 
@@ -77,7 +82,7 @@ final class PinOverlayWindow: NSPanel {
       backing: .buffered,
       defer: false
     )
-    self.level = .floating
+    self.level = level
     self.isOpaque = false
     self.backgroundColor = .clear
     self.hasShadow = false
@@ -85,9 +90,11 @@ final class PinOverlayWindow: NSPanel {
     self.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
 
     let container = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
-    container.wantsLayer = true
-    container.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.7).cgColor
-    container.layer?.cornerRadius = 6
+    if withBackground {
+      container.wantsLayer = true
+      container.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.7).cgColor
+      container.layer?.cornerRadius = 6
+    }
 
     label.frame = NSRect(x: paddingX, y: paddingY, width: label.frame.width, height: label.frame.height)
     container.addSubview(label)
@@ -173,12 +180,130 @@ final class ApplicationTracker {
   }
 }
 
+final class DockTracker {
+  private let appName: String
+  private var dockAppRef: AXUIElement?
+  private var dockItem: AXUIElement?
+  private var timer: Timer?
+  private var lastReportedFrame: CGRect?
+  private var lastReportedVisible: Bool?
+  private let onChange: (CGRect?) -> Void
+
+  init(appName: String, onChange: @escaping (CGRect?) -> Void) {
+    self.appName = appName
+    self.onChange = onChange
+
+    refreshDockApp()
+
+    let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+      self?.tick()
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    self.timer = timer
+    tick()
+  }
+
+  private func tick() {
+    let frame = currentItemFrame()
+    let visible: Bool
+    if let frame = frame, isFrameVisible(frame) {
+      visible = true
+    } else {
+      visible = false
+    }
+    if visible == lastReportedVisible && frame == lastReportedFrame {
+      return
+    }
+    lastReportedVisible = visible
+    lastReportedFrame = frame
+    onChange(visible ? frame : nil)
+  }
+
+  private func refreshDockApp() {
+    guard let dockApp = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first
+    else {
+      dockAppRef = nil
+      dockItem = nil
+      return
+    }
+    dockAppRef = AXUIElementCreateApplication(dockApp.processIdentifier)
+    dockItem = nil
+  }
+
+  private func findDockItem() {
+    guard let dockAppRef = dockAppRef else { return }
+    var childrenRef: AnyObject?
+    guard AXUIElementCopyAttributeValue(dockAppRef, kAXChildrenAttribute as CFString, &childrenRef) == .success,
+          let children = childrenRef as? [AXUIElement],
+          let list = children.first
+    else {
+      refreshDockApp()
+      return
+    }
+    var itemsRef: AnyObject?
+    guard AXUIElementCopyAttributeValue(list, kAXChildrenAttribute as CFString, &itemsRef) == .success,
+          let items = itemsRef as? [AXUIElement]
+    else { return }
+    for item in items {
+      var titleRef: AnyObject?
+      if AXUIElementCopyAttributeValue(item, kAXTitleAttribute as CFString, &titleRef) == .success,
+         let title = titleRef as? String, title == appName
+      {
+        dockItem = item
+        return
+      }
+    }
+    dockItem = nil
+  }
+
+  private func currentItemFrame() -> CGRect? {
+    if dockItem == nil {
+      findDockItem()
+    }
+    guard let item = dockItem else { return nil }
+    var posRef: AnyObject?
+    var sizeRef: AnyObject?
+    guard AXUIElementCopyAttributeValue(item, kAXPositionAttribute as CFString, &posRef) == .success,
+          AXUIElementCopyAttributeValue(item, kAXSizeAttribute as CFString, &sizeRef) == .success,
+          let axPos = posRef, let axSize = sizeRef
+    else {
+      dockItem = nil
+      return nil
+    }
+    var pos = CGPoint.zero
+    var size = CGSize.zero
+    guard AXValueGetValue(axPos as! AXValue, .cgPoint, &pos),
+          AXValueGetValue(axSize as! AXValue, .cgSize, &size)
+    else { return nil }
+    return CGRect(origin: pos, size: size)
+  }
+
+  private func isFrameVisible(_ frame: CGRect) -> Bool {
+    guard let primary = NSScreen.screens.first else { return false }
+    let primaryHeight = primary.frame.height
+    // AX (top-left origin) -> NSScreen (bottom-left origin of primary)
+    let nsRect = NSRect(
+      x: frame.minX,
+      y: primaryHeight - frame.maxY,
+      width: frame.width,
+      height: frame.height
+    )
+    return NSScreen.screens.contains { $0.frame.intersects(nsRect) }
+  }
+
+  deinit {
+    timer?.invalidate()
+  }
+}
+
 class AppDelegate: NSObject, NSApplicationDelegate {
   private var targetBundleIdentifier: String?
   private var hideHotKey: HotKey?
   private var pinHotKey: HotKey?
   private var pinOverlay: PinOverlayWindow?
   private var appTracker: ApplicationTracker?
+  private var dockOverlay: PinOverlayWindow?
+  private var dockTracker: DockTracker?
   private var isPinned: Bool = false {
     didSet {
       if isPinned {
@@ -325,12 +450,60 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     if !app.isHidden {
       overlay.orderFront(nil)
     }
+
+    let dockBadge = PinOverlayWindow(
+      text: "📌",
+      fontSize: 20,
+      withBackground: false,
+      level: .statusBar
+    )
+    dockOverlay = dockBadge
+
+    let appName = dockTitleForTarget()
+    dockTracker = DockTracker(appName: appName) { [weak self] frame in
+      self?.updateDockOverlay(itemFrame: frame)
+    }
   }
 
   private func teardownPinOverlay() {
     pinOverlay?.orderOut(nil)
     pinOverlay = nil
     appTracker = nil
+    dockOverlay?.orderOut(nil)
+    dockOverlay = nil
+    dockTracker = nil
+  }
+
+  private func dockTitleForTarget() -> String {
+    let bundle = Bundle(url: targetAppURL)
+    if let name = bundle?.localizedInfoDictionary?["CFBundleDisplayName"] as? String, !name.isEmpty {
+      return name
+    }
+    if let name = bundle?.infoDictionary?["CFBundleDisplayName"] as? String, !name.isEmpty {
+      return name
+    }
+    if let name = bundle?.infoDictionary?["CFBundleName"] as? String, !name.isEmpty {
+      return name
+    }
+    return (targetAppURL.lastPathComponent as NSString).deletingPathExtension
+  }
+
+  private func updateDockOverlay(itemFrame: CGRect?) {
+    guard let overlay = dockOverlay else { return }
+    guard let itemFrame = itemFrame, let primary = NSScreen.screens.first else {
+      overlay.orderOut(nil)
+      return
+    }
+    let primaryHeight = primary.frame.height
+    // Convert AX item frame to NSScreen coords and center the badge on the icon.
+    let nsItemX = itemFrame.minX
+    let nsItemY = primaryHeight - itemFrame.maxY
+    let overlayWidth = overlay.frame.width
+    let overlayHeight = overlay.frame.height
+    let nsX = nsItemX + (itemFrame.width - overlayWidth) / 2
+    let nsY = nsItemY + (itemFrame.height - overlayHeight) / 2
+    overlay.setFrameOrigin(NSPoint(x: nsX, y: nsY))
+    overlay.orderFront(nil)
   }
 
   private func refreshOverlayPosition() {
