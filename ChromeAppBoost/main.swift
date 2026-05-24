@@ -1,15 +1,19 @@
 import Cocoa
 import Magnet
 
-let targetBundleIdentifier = "com.google.Chrome.app.olfhlneimlaghajmefcfpfeenddkojnf"
+let targetAppPath = "~/Applications/Chrome Apps.localized/Slack.app"
 
 class AppDelegate: NSObject, NSApplicationDelegate {
+  private var targetBundleIdentifier: String?
+
   @objc
   func activateOrLaunchTargetApp() {
-    if let app = NSWorkspace.shared.runningApplications.first(where: {
-      $0.bundleIdentifier == targetBundleIdentifier
-    }) {
-      if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == targetBundleIdentifier {
+    if let bundleId = targetBundleIdentifier,
+       let app = NSWorkspace.shared.runningApplications.first(where: {
+         $0.bundleIdentifier == bundleId
+       })
+    {
+      if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundleId {
         app.hide()
       } else {
         app.activate()
@@ -17,21 +21,23 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       return
     }
 
-    guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: targetBundleIdentifier) else {
-      print("Failed to find application with bundle identifier \(targetBundleIdentifier).")
-      return
-    }
+    let url = URL(fileURLWithPath: targetAppPath)
     NSWorkspace.shared.openApplication(
       at: url,
       configuration: NSWorkspace.OpenConfiguration()
     ) { _, error in
       if let error = error {
-        print("Failed to launch app at \(url.path). Error: \(error)")
+        print("Failed to launch app at \(targetAppPath). Error: \(error)")
       }
     }
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    targetBundleIdentifier = Bundle(url: URL(fileURLWithPath: targetAppPath))?.bundleIdentifier
+    if targetBundleIdentifier == nil {
+      print("Warning: failed to resolve bundle identifier for \(targetAppPath).")
+    }
+
     let keyCombo = KeyCombo(key: .one, cocoaModifiers: [.command, .option])
     HotKey(
       identifier: "CommandOption1", keyCombo: keyCombo, target: self,
