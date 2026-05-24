@@ -1,28 +1,29 @@
 import Cocoa
 
-/// Owns the pin state and its visual feedback (window-corner badge + dock-icon badge),
-/// driven by lifecycle hooks called from AppDelegate.
+/// Owns the pin state for a single target app and its window-corner badge,
+/// driven by lifecycle hooks called from AppDelegate. The Dock badge is
+/// managed separately by `DockBadgeController` and notified via
+/// `onPinChanged`.
 final class PinController {
-  private let targetAppName: String
   private let runningTargetApp: () -> NSRunningApplication?
 
   private var pinOverlay: PinOverlayWindow?
   private var appTracker: ApplicationTracker?
-  private var dockOverlay: PinOverlayWindow?
-  private var dockTracker: DockTracker?
+
+  var onPinChanged: ((Bool) -> Void)?
 
   private(set) var isPinned: Bool = false {
     didSet {
       if isPinned {
-        setupOverlays()
+        setupOverlay()
       } else {
-        teardownOverlays()
+        teardownOverlay()
       }
+      onPinChanged?(isPinned)
     }
   }
 
-  init(targetAppName: String, runningTargetApp: @escaping () -> NSRunningApplication?) {
-    self.targetAppName = targetAppName
+  init(runningTargetApp: @escaping () -> NSRunningApplication?) {
     self.runningTargetApp = runningTargetApp
   }
 
@@ -53,7 +54,7 @@ final class PinController {
     showOverlayForFocusedWindow()
   }
 
-  private func setupOverlays() {
+  private func setupOverlay() {
     guard let app = runningTargetApp() else { return }
 
     let overlay = PinOverlayWindow(text: "📌 Pinned")
@@ -67,27 +68,12 @@ final class PinController {
     if !app.isHidden {
       overlay.orderFront(nil)
     }
-
-    let dockBadge = PinOverlayWindow(
-      text: "📌",
-      fontSize: 20,
-      withBackground: false,
-      level: .statusBar
-    )
-    dockOverlay = dockBadge
-
-    dockTracker = DockTracker(appName: targetAppName) { [weak self] frame in
-      self?.updateDockOverlay(itemFrame: frame)
-    }
   }
 
-  private func teardownOverlays() {
+  private func teardownOverlay() {
     pinOverlay?.orderOut(nil)
     pinOverlay = nil
     appTracker = nil
-    dockOverlay?.orderOut(nil)
-    dockOverlay = nil
-    dockTracker = nil
   }
 
   private func showOverlayForFocusedWindow() {
@@ -134,22 +120,5 @@ final class PinController {
     let nsY = primaryHeight - overlayAXY - overlayHeight
 
     overlay.setFrameOrigin(NSPoint(x: nsX, y: nsY))
-  }
-
-  private func updateDockOverlay(itemFrame: CGRect?) {
-    guard let overlay = dockOverlay else { return }
-    guard let itemFrame = itemFrame, let primary = NSScreen.screens.first else {
-      overlay.orderOut(nil)
-      return
-    }
-    let primaryHeight = primary.frame.height
-    let nsItemX = itemFrame.minX
-    let nsItemY = primaryHeight - itemFrame.maxY
-    let overlayWidth = overlay.frame.width
-    let overlayHeight = overlay.frame.height
-    let nsX = nsItemX + (itemFrame.width - overlayWidth) / 2
-    let nsY = nsItemY + (itemFrame.height - overlayHeight) / 2
-    overlay.setFrameOrigin(NSPoint(x: nsX, y: nsY))
-    overlay.orderFront(nil)
   }
 }

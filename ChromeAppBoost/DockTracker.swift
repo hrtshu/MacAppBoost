@@ -1,7 +1,7 @@
 import Cocoa
 
 final class DockTracker {
-  private let appName: String
+  private let targetPath: String
   private var dockAppRef: AXUIElement?
   private var dockItem: AXUIElement?
   private var timer: Timer?
@@ -9,8 +9,8 @@ final class DockTracker {
   private var lastReportedVisible: Bool?
   private let onChange: (CGRect?) -> Void
 
-  init(appName: String, onChange: @escaping (CGRect?) -> Void) {
-    self.appName = appName
+  init(targetURL: URL, onChange: @escaping (CGRect?) -> Void) {
+    self.targetPath = targetURL.standardizedFileURL.path
     self.onChange = onChange
 
     refreshDockApp()
@@ -65,10 +65,19 @@ final class DockTracker {
           let items = itemsRef as? [AXUIElement]
     else { return }
     for item in items {
-      var titleRef: AnyObject?
-      if AXUIElementCopyAttributeValue(item, kAXTitleAttribute as CFString, &titleRef) == .success,
-         let title = titleRef as? String, title == appName
-      {
+      var urlRef: AnyObject?
+      guard AXUIElementCopyAttributeValue(item, kAXURLAttribute as CFString, &urlRef) == .success,
+            let raw = urlRef
+      else { continue }
+      let itemURL: URL?
+      if let url = raw as? URL {
+        itemURL = url
+      } else if let nsURL = raw as? NSURL {
+        itemURL = nsURL as URL
+      } else {
+        itemURL = nil
+      }
+      if itemURL?.standardizedFileURL.path == targetPath {
         dockItem = item
         return
       }

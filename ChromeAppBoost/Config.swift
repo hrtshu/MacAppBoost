@@ -14,21 +14,6 @@ struct TargetApp {
   var bundleIdentifier: String? {
     bundle?.bundleIdentifier
   }
-
-  /// The display name used by the Dock for this app. Falls back through
-  /// localized → unlocalized Info.plist keys → the .app file name.
-  var dockTitle: String {
-    if let name = bundle?.localizedInfoDictionary?["CFBundleDisplayName"] as? String, !name.isEmpty {
-      return name
-    }
-    if let name = bundle?.infoDictionary?["CFBundleDisplayName"] as? String, !name.isEmpty {
-      return name
-    }
-    if let name = bundle?.infoDictionary?["CFBundleName"] as? String, !name.isEmpty {
-      return name
-    }
-    return (url.lastPathComponent as NSString).deletingPathExtension
-  }
 }
 
 /// Maps a digit (0-9) used with Option+Command to the target app it activates.

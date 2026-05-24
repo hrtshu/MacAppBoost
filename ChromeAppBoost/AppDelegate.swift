@@ -3,19 +3,28 @@ import Cocoa
 class AppDelegate: NSObject, NSApplicationDelegate {
   private let hotKeys = HotKeyManager()
   private var pinControllers: [String: PinController] = [:]
+  private var dockBadges: [String: DockBadgeController] = [:]
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     checkAccessibilityPermissions()
 
-    for (_, target) in targetApps {
+    for (digit, target) in targetApps {
       guard let bundleId = target.bundleIdentifier else {
         print("Warning: failed to resolve bundle identifier for \(target.url.path).")
         continue
       }
-      pinControllers[bundleId] = PinController(
-        targetAppName: target.dockTitle,
+
+      let pinController = PinController(
         runningTargetApp: { runningApp(withBundleIdentifier: bundleId) }
       )
+      let badge = DockBadgeController(digit: digit, targetURL: target.url)
+      pinController.onPinChanged = { [weak badge] pinned in
+        badge?.setPinned(pinned)
+      }
+      badge.start()
+
+      pinControllers[bundleId] = pinController
+      dockBadges[bundleId] = badge
     }
 
     hotKeys.onActivateOrLaunch = { [weak self] digit in

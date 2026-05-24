@@ -5,6 +5,8 @@ final class PinOverlayWindow: NSPanel {
     text: String,
     fontSize: CGFloat = 11,
     withBackground: Bool = true,
+    paddingX: CGFloat? = nil,
+    paddingY: CGFloat? = nil,
     level: NSWindow.Level = .floating
   ) {
     let label = NSTextField(labelWithString: text)
@@ -13,10 +15,10 @@ final class PinOverlayWindow: NSPanel {
     label.alignment = .center
     label.sizeToFit()
 
-    let paddingX: CGFloat = withBackground ? 10 : 0
-    let paddingY: CGFloat = withBackground ? 5 : 0
-    let width = label.frame.width + paddingX * 2
-    let height = label.frame.height + paddingY * 2
+    let resolvedPaddingX = paddingX ?? (withBackground ? 10 : 0)
+    let resolvedPaddingY = paddingY ?? (withBackground ? 5 : 0)
+    let width = label.frame.width + resolvedPaddingX * 2
+    let height = label.frame.height + resolvedPaddingY * 2
 
     super.init(
       contentRect: NSRect(x: 0, y: 0, width: width, height: height),
@@ -38,7 +40,7 @@ final class PinOverlayWindow: NSPanel {
       container.layer?.cornerRadius = 6
     }
 
-    label.frame = NSRect(x: paddingX, y: paddingY, width: label.frame.width, height: label.frame.height)
+    label.frame = NSRect(x: resolvedPaddingX, y: resolvedPaddingY, width: label.frame.width, height: label.frame.height)
     container.addSubview(label)
 
     self.contentView = container
