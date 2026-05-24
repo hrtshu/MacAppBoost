@@ -58,11 +58,102 @@ func checkAccessibilityPermissions() {
   }
 }
 
+final class PinOverlayWindow: NSPanel {
+  init(text: String) {
+    let label = NSTextField(labelWithString: text)
+    label.font = .systemFont(ofSize: 11, weight: .semibold)
+    label.textColor = .white
+    label.alignment = .center
+    label.sizeToFit()
+
+    let paddingX: CGFloat = 10
+    let paddingY: CGFloat = 5
+    let width = label.frame.width + paddingX * 2
+    let height = label.frame.height + paddingY * 2
+
+    super.init(
+      contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+      styleMask: [.borderless, .nonactivatingPanel],
+      backing: .buffered,
+      defer: false
+    )
+    self.level = .floating
+    self.isOpaque = false
+    self.backgroundColor = .clear
+    self.hasShadow = false
+    self.ignoresMouseEvents = true
+    self.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
+
+    let container = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+    container.wantsLayer = true
+    container.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.7).cgColor
+    container.layer?.cornerRadius = 6
+
+    label.frame = NSRect(x: paddingX, y: paddingY, width: label.frame.width, height: label.frame.height)
+    container.addSubview(label)
+
+    self.contentView = container
+  }
+}
+
+final class WindowTracker {
+  private var observer: AXObserver?
+  private let axWindow: AXUIElement
+  private let callback: () -> Void
+
+  init?(processIdentifier: pid_t, axWindow: AXUIElement, callback: @escaping () -> Void) {
+    self.axWindow = axWindow
+    self.callback = callback
+
+    var rawObserver: AXObserver?
+    let createResult = AXObserverCreate(processIdentifier, WindowTracker.observerCallback, &rawObserver)
+    guard createResult == .success, let observer = rawObserver else { return nil }
+    self.observer = observer
+
+    let refcon = Unmanaged.passUnretained(self).toOpaque()
+    AXObserverAddNotification(observer, axWindow, kAXMovedNotification as CFString, refcon)
+    AXObserverAddNotification(observer, axWindow, kAXResizedNotification as CFString, refcon)
+
+    CFRunLoopAddSource(
+      CFRunLoopGetMain(),
+      AXObserverGetRunLoopSource(observer),
+      .commonModes
+    )
+  }
+
+  private static let observerCallback: AXObserverCallback = { _, _, _, refcon in
+    guard let refcon = refcon else { return }
+    let tracker = Unmanaged<WindowTracker>.fromOpaque(refcon).takeUnretainedValue()
+    tracker.callback()
+  }
+
+  deinit {
+    guard let observer = observer else { return }
+    CFRunLoopRemoveSource(
+      CFRunLoopGetMain(),
+      AXObserverGetRunLoopSource(observer),
+      .commonModes
+    )
+    AXObserverRemoveNotification(observer, axWindow, kAXMovedNotification as CFString)
+    AXObserverRemoveNotification(observer, axWindow, kAXResizedNotification as CFString)
+  }
+}
+
 class AppDelegate: NSObject, NSApplicationDelegate {
   private var targetBundleIdentifier: String?
   private var hideHotKey: HotKey?
   private var pinHotKey: HotKey?
-  private var isPinned: Bool = false
+  private var pinOverlay: PinOverlayWindow?
+  private var windowTracker: WindowTracker?
+  private var isPinned: Bool = false {
+    didSet {
+      if isPinned {
+        setupPinOverlay()
+      } else {
+        teardownPinOverlay()
+      }
+    }
+  }
 
   @objc
   func activateOrLaunchTargetApp() {
@@ -111,12 +202,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     guard let bundleId = targetBundleIdentifier,
           let activatedApp = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
     else { return }
-    if activatedApp.bundleIdentifier == bundleId {
+    let isTarget = activatedApp.bundleIdentifier == bundleId
+    if isTarget {
       registerHideHotKey()
       registerPinHotKey()
     } else {
       unregisterHideHotKey()
       unregisterPinHotKey()
+    }
+    guard isPinned else { return }
+    if isTarget {
+      showOverlayForFocusedWindow()
+    } else {
+      pinOverlay?.orderOut(nil)
     }
   }
 
@@ -141,8 +239,113 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   @objc
+  func handleAppHidden(_ notification: Notification) {
+    guard let bundleId = targetBundleIdentifier,
+          let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+          app.bundleIdentifier == bundleId
+    else { return }
+    pinOverlay?.orderOut(nil)
+  }
+
+  @objc
+  func handleAppUnhidden(_ notification: Notification) {
+    guard isPinned,
+          let bundleId = targetBundleIdentifier,
+          let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+          app.bundleIdentifier == bundleId
+    else { return }
+    showOverlayForFocusedWindow()
+  }
+
+  private func showOverlayForFocusedWindow() {
+    guard let overlay = pinOverlay,
+          let bundleId = targetBundleIdentifier,
+          let app = NSWorkspace.shared.runningApplications.first(where: {
+            $0.bundleIdentifier == bundleId
+          })
+    else { return }
+    let appRef = AXUIElementCreateApplication(app.processIdentifier)
+    var windowRef: AnyObject?
+    guard AXUIElementCopyAttributeValue(appRef, kAXFocusedWindowAttribute as CFString, &windowRef) == .success,
+          let window = windowRef
+    else { return }
+    let axWindow = window as! AXUIElement
+    updateOverlayPosition(for: axWindow)
+    overlay.orderFront(nil)
+  }
+
+  @objc
   func togglePin() {
     isPinned.toggle()
+  }
+
+  private func setupPinOverlay() {
+    guard let bundleId = targetBundleIdentifier,
+          let app = NSWorkspace.shared.runningApplications.first(where: {
+            $0.bundleIdentifier == bundleId
+          })
+    else { return }
+
+    let appRef = AXUIElementCreateApplication(app.processIdentifier)
+    var windowRef: AnyObject?
+    guard AXUIElementCopyAttributeValue(appRef, kAXFocusedWindowAttribute as CFString, &windowRef) == .success,
+          let window = windowRef
+    else { return }
+    let axWindow = window as! AXUIElement
+
+    let overlay = PinOverlayWindow(text: "📌 Pinned")
+    pinOverlay = overlay
+
+    updateOverlayPosition(for: axWindow)
+    if !app.isHidden {
+      overlay.orderFront(nil)
+    }
+
+    windowTracker = WindowTracker(
+      processIdentifier: app.processIdentifier,
+      axWindow: axWindow
+    ) { [weak self] in
+      self?.updateOverlayPosition(for: axWindow)
+    }
+  }
+
+  private func teardownPinOverlay() {
+    pinOverlay?.orderOut(nil)
+    pinOverlay = nil
+    windowTracker = nil
+  }
+
+  private func updateOverlayPosition(for axWindow: AXUIElement) {
+    guard let overlay = pinOverlay else { return }
+
+    var posRef: AnyObject?
+    var sizeRef: AnyObject?
+    guard AXUIElementCopyAttributeValue(axWindow, kAXPositionAttribute as CFString, &posRef) == .success,
+          AXUIElementCopyAttributeValue(axWindow, kAXSizeAttribute as CFString, &sizeRef) == .success,
+          let axPos = posRef, let axSize = sizeRef
+    else { return }
+    var pos = CGPoint.zero
+    var size = CGSize.zero
+    guard AXValueGetValue(axPos as! AXValue, .cgPoint, &pos),
+          AXValueGetValue(axSize as! AXValue, .cgSize, &size)
+    else { return }
+
+    guard let primary = NSScreen.screens.first else { return }
+    let primaryHeight = primary.frame.height
+
+    let margin: CGFloat = 8
+    let overlayWidth = overlay.frame.width
+    let overlayHeight = overlay.frame.height
+
+    // Top-right of the target window in AX coords (top-left origin of primary).
+    let overlayAXX = pos.x + size.width - overlayWidth - margin
+    let overlayAXY = pos.y + margin
+
+    // Convert to NSScreen coords (bottom-left origin of primary).
+    let nsX = overlayAXX
+    let nsY = primaryHeight - overlayAXY - overlayHeight
+
+    overlay.setFrameOrigin(NSPoint(x: nsX, y: nsY))
   }
 
   private func registerHideHotKey() {
@@ -191,27 +394,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       action: #selector(activateOrLaunchTargetApp)
     ).register()
 
-    NSWorkspace.shared.notificationCenter.addObserver(
-      self,
-      selector: #selector(handleAppActivation(_:)),
-      name: NSWorkspace.didActivateApplicationNotification,
-      object: nil
-    )
-    NSWorkspace.shared.notificationCenter.addObserver(
-      self,
-      selector: #selector(handleAppDeactivation(_:)),
-      name: NSWorkspace.didDeactivateApplicationNotification,
-      object: nil
-    )
-    NSWorkspace.shared.notificationCenter.addObserver(
-      self,
-      selector: #selector(handleAppTermination(_:)),
-      name: NSWorkspace.didTerminateApplicationNotification,
-      object: nil
-    )
+    let nc = NSWorkspace.shared.notificationCenter
+    nc.addObserver(self, selector: #selector(handleAppActivation(_:)),
+                   name: NSWorkspace.didActivateApplicationNotification, object: nil)
+    nc.addObserver(self, selector: #selector(handleAppDeactivation(_:)),
+                   name: NSWorkspace.didDeactivateApplicationNotification, object: nil)
+    nc.addObserver(self, selector: #selector(handleAppTermination(_:)),
+                   name: NSWorkspace.didTerminateApplicationNotification, object: nil)
+    nc.addObserver(self, selector: #selector(handleAppHidden(_:)),
+                   name: NSWorkspace.didHideApplicationNotification, object: nil)
+    nc.addObserver(self, selector: #selector(handleAppUnhidden(_:)),
+                   name: NSWorkspace.didUnhideApplicationNotification, object: nil)
 
     if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == targetBundleIdentifier {
       registerHideHotKey()
+      registerPinHotKey()
     }
   }
 }
