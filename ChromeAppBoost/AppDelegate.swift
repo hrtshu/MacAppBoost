@@ -1,27 +1,29 @@
 import Cocoa
 
 class AppDelegate: NSObject, NSApplicationDelegate {
-  private var targetBundleIdentifier: String?
   private let hotKeys = HotKeyManager()
-  private var pinController: PinController?
+  private var pinControllers: [String: PinController] = [:]
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     checkAccessibilityPermissions()
 
-    targetBundleIdentifier = Bundle(url: targetAppURL)?.bundleIdentifier
-    if targetBundleIdentifier == nil {
-      print("Warning: failed to resolve bundle identifier for \(targetAppURL.path).")
+    for (_, target) in targetApps {
+      guard let bundleId = target.bundleIdentifier else {
+        print("Warning: failed to resolve bundle identifier for \(target.url.path).")
+        continue
+      }
+      pinControllers[bundleId] = PinController(
+        targetAppName: target.dockTitle,
+        runningTargetApp: { runningApp(withBundleIdentifier: bundleId) }
+      )
     }
 
-    pinController = PinController(
-      targetAppName: dockTitleForTarget(),
-      runningTargetApp: { [weak self] in self?.runningTargetApp() }
-    )
-
-    hotKeys.onActivateOrLaunch = { [weak self] in self?.activateOrLaunchTargetApp() }
-    hotKeys.onHide = { [weak self] in self?.hideTargetApp() }
-    hotKeys.onTogglePin = { [weak self] in self?.togglePin() }
-    hotKeys.start()
+    hotKeys.onActivateOrLaunch = { [weak self] digit in
+      self?.activateOrLaunchTarget(forDigit: digit)
+    }
+    hotKeys.onHide = { [weak self] in self?.hideCurrentTarget() }
+    hotKeys.onTogglePin = { [weak self] in self?.toggleCurrentPin() }
+    hotKeys.start(digits: Array(targetApps.keys))
 
     let nc = NSWorkspace.shared.notificationCenter
     nc.addObserver(self, selector: #selector(handleAppActivation(_:)),
@@ -35,22 +37,25 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     nc.addObserver(self, selector: #selector(handleAppUnhidden(_:)),
                    name: NSWorkspace.didUnhideApplicationNotification, object: nil)
 
-    hotKeys.setTargetFrontmost(isTargetFrontmost)
+    hotKeys.setTargetFrontmost(currentFrontTarget() != nil)
   }
 
-  private var isTargetFrontmost: Bool {
-    NSWorkspace.shared.frontmostApplication?.bundleIdentifier == targetBundleIdentifier
+  private func currentFrontTarget() -> (bundleId: String, controller: PinController)? {
+    guard let bundleId = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+          let controller = pinControllers[bundleId]
+    else { return nil }
+    return (bundleId, controller)
   }
 
-  private func runningTargetApp() -> NSRunningApplication? {
-    guard let bundleId = targetBundleIdentifier else { return nil }
-    return NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == bundleId }
-  }
+  private func activateOrLaunchTarget(forDigit digit: Int) {
+    guard let target = targetApps[digit] else { return }
 
-  private func activateOrLaunchTargetApp() {
-    if let app = runningTargetApp() {
-      if isTargetFrontmost {
-        if pinController?.isPinned == false {
+    if let bundleId = target.bundleIdentifier,
+       let app = runningApp(withBundleIdentifier: bundleId)
+    {
+      let isFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundleId
+      if isFront {
+        if pinControllers[bundleId]?.isPinned == false {
           app.hide()
         }
       } else {
@@ -61,11 +66,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     NSWorkspace.shared.openApplication(
-      at: targetAppURL,
+      at: target.url,
       configuration: NSWorkspace.OpenConfiguration()
     ) { app, error in
       if let error = error {
-        print("Failed to launch app at \(targetAppURL.path). Error: \(error)")
+        print("Failed to launch app at \(target.url.path). Error: \(error)")
         return
       }
       guard let app = app else { return }
@@ -76,66 +81,74 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
-  private func hideTargetApp() {
-    if pinController?.isPinned == true {
-      togglePin()
+  private func hideCurrentTarget() {
+    guard let (bundleId, controller) = currentFrontTarget() else { return }
+    if controller.isPinned {
+      toggleCurrentPin()
       return
     }
-    runningTargetApp()?.hide()
+    runningApp(withBundleIdentifier: bundleId)?.hide()
   }
 
-  private func togglePin() {
-    pinController?.toggle()
-    if pinController?.isPinned == false {
-      hideTargetApp()
+  private func toggleCurrentPin() {
+    guard let (_, controller) = currentFrontTarget() else { return }
+    controller.toggle()
+    if !controller.isPinned {
+      hideCurrentTarget()
     }
   }
 
-  private func targetApp(from notification: Notification) -> NSRunningApplication? {
-    guard let bundleId = targetBundleIdentifier,
-          let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-          app.bundleIdentifier == bundleId
-    else { return nil }
-    return app
+  private func notificationApp(_ notification: Notification) -> NSRunningApplication? {
+    notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
   }
 
   @objc
   private func handleAppActivation(_ notification: Notification) {
-    guard let activatedApp = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-    else { return }
-    let isTarget = activatedApp.bundleIdentifier == targetBundleIdentifier
-    hotKeys.setTargetFrontmost(isTarget)
-    if isTarget {
-      pinController?.targetActivated()
-    } else {
-      pinController?.targetDeactivated()
+    guard let activated = notificationApp(notification) else { return }
+    let activatedBundleId = activated.bundleIdentifier
+    let isAnyTarget = activatedBundleId.flatMap { pinControllers[$0] } != nil
+    hotKeys.setTargetFrontmost(isAnyTarget)
+    for (bundleId, controller) in pinControllers {
+      if bundleId == activatedBundleId {
+        controller.targetActivated()
+      } else {
+        controller.targetDeactivated()
+      }
     }
   }
 
   @objc
   private func handleAppDeactivation(_ notification: Notification) {
-    guard let app = targetApp(from: notification),
+    guard let app = notificationApp(notification),
+          let bundleId = app.bundleIdentifier,
+          let controller = pinControllers[bundleId],
           !app.isHidden,
-          pinController?.isPinned == false
+          !controller.isPinned
     else { return }
     app.hide()
   }
 
   @objc
   private func handleAppTermination(_ notification: Notification) {
-    guard targetApp(from: notification) != nil else { return }
-    pinController?.clear()
+    guard let bundleId = notificationApp(notification)?.bundleIdentifier,
+          let controller = pinControllers[bundleId]
+    else { return }
+    controller.clear()
   }
 
   @objc
   private func handleAppHidden(_ notification: Notification) {
-    guard targetApp(from: notification) != nil else { return }
-    pinController?.targetHidden()
+    guard let bundleId = notificationApp(notification)?.bundleIdentifier,
+          let controller = pinControllers[bundleId]
+    else { return }
+    controller.targetHidden()
   }
 
   @objc
   private func handleAppUnhidden(_ notification: Notification) {
-    guard targetApp(from: notification) != nil else { return }
-    pinController?.targetUnhidden()
+    guard let bundleId = notificationApp(notification)?.bundleIdentifier,
+          let controller = pinControllers[bundleId]
+    else { return }
+    controller.targetUnhidden()
   }
 }

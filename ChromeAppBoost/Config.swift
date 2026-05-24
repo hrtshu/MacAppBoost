@@ -1,20 +1,43 @@
 import Cocoa
 
-let targetAppPath = "~/Applications/Chrome Apps.localized/Slack.app"
-let targetAppURL = URL(fileURLWithPath: (targetAppPath as NSString).expandingTildeInPath)
+struct TargetApp {
+  let path: String
 
-/// The display name used by the Dock for the target app. Falls back through
-/// localized → unlocalized Info.plist keys → the .app file name.
-func dockTitleForTarget() -> String {
-  let bundle = Bundle(url: targetAppURL)
-  if let name = bundle?.localizedInfoDictionary?["CFBundleDisplayName"] as? String, !name.isEmpty {
-    return name
+  var url: URL {
+    URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
   }
-  if let name = bundle?.infoDictionary?["CFBundleDisplayName"] as? String, !name.isEmpty {
-    return name
+
+  var bundle: Bundle? {
+    Bundle(url: url)
   }
-  if let name = bundle?.infoDictionary?["CFBundleName"] as? String, !name.isEmpty {
-    return name
+
+  var bundleIdentifier: String? {
+    bundle?.bundleIdentifier
   }
-  return (targetAppURL.lastPathComponent as NSString).deletingPathExtension
+
+  /// The display name used by the Dock for this app. Falls back through
+  /// localized → unlocalized Info.plist keys → the .app file name.
+  var dockTitle: String {
+    if let name = bundle?.localizedInfoDictionary?["CFBundleDisplayName"] as? String, !name.isEmpty {
+      return name
+    }
+    if let name = bundle?.infoDictionary?["CFBundleDisplayName"] as? String, !name.isEmpty {
+      return name
+    }
+    if let name = bundle?.infoDictionary?["CFBundleName"] as? String, !name.isEmpty {
+      return name
+    }
+    return (url.lastPathComponent as NSString).deletingPathExtension
+  }
+}
+
+/// Maps a digit (0-9) used with Option+Command to the target app it activates.
+let targetApps: [Int: TargetApp] = [
+  1: TargetApp(path: "~/Applications/Chrome Apps.localized/Slack.app"),
+  2: TargetApp(path: "~/Applications/Chrome Apps.localized/Google Calendar.app"),
+  3: TargetApp(path: "~/Applications/Chrome Apps.localized/Notion.app"),
+]
+
+func runningApp(withBundleIdentifier bundleId: String) -> NSRunningApplication? {
+  NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == bundleId }
 }
