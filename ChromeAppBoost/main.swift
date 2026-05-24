@@ -2,7 +2,6 @@ import Cocoa
 import Magnet
 
 let targetBundleIdentifier = "com.google.Chrome.app.olfhlneimlaghajmefcfpfeenddkojnf"
-let fallbackAppPath = "/Users/hirata.shuhei/Applications/Chrome Apps.localized/Slack.app"
 
 class AppDelegate: NSObject, NSApplicationDelegate {
   @objc
@@ -18,13 +17,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       return
     }
 
-    let url = URL(fileURLWithPath: fallbackAppPath)
+    guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: targetBundleIdentifier) else {
+      print("Failed to find application with bundle identifier \(targetBundleIdentifier).")
+      return
+    }
     NSWorkspace.shared.openApplication(
       at: url,
       configuration: NSWorkspace.OpenConfiguration()
     ) { _, error in
       if let error = error {
-        print("Failed to launch app at \(fallbackAppPath). Error: \(error)")
+        print("Failed to launch app at \(url.path). Error: \(error)")
       }
     }
   }
