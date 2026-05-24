@@ -1,0 +1,117 @@
+import Cocoa
+
+final class DockTracker {
+  private let appName: String
+  private var dockAppRef: AXUIElement?
+  private var dockItem: AXUIElement?
+  private var timer: Timer?
+  private var lastReportedFrame: CGRect?
+  private var lastReportedVisible: Bool?
+  private let onChange: (CGRect?) -> Void
+
+  init(appName: String, onChange: @escaping (CGRect?) -> Void) {
+    self.appName = appName
+    self.onChange = onChange
+
+    refreshDockApp()
+
+    let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+      self?.tick()
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    self.timer = timer
+    tick()
+  }
+
+  private func tick() {
+    let frame = currentItemFrame()
+    let visible: Bool
+    if let frame = frame, isFrameVisible(frame) {
+      visible = true
+    } else {
+      visible = false
+    }
+    if visible == lastReportedVisible && frame == lastReportedFrame {
+      return
+    }
+    lastReportedVisible = visible
+    lastReportedFrame = frame
+    onChange(visible ? frame : nil)
+  }
+
+  private func refreshDockApp() {
+    guard let dockApp = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first
+    else {
+      dockAppRef = nil
+      dockItem = nil
+      return
+    }
+    dockAppRef = AXUIElementCreateApplication(dockApp.processIdentifier)
+    dockItem = nil
+  }
+
+  private func findDockItem() {
+    guard let dockAppRef = dockAppRef else { return }
+    var childrenRef: AnyObject?
+    guard AXUIElementCopyAttributeValue(dockAppRef, kAXChildrenAttribute as CFString, &childrenRef) == .success,
+          let children = childrenRef as? [AXUIElement],
+          let list = children.first
+    else {
+      refreshDockApp()
+      return
+    }
+    var itemsRef: AnyObject?
+    guard AXUIElementCopyAttributeValue(list, kAXChildrenAttribute as CFString, &itemsRef) == .success,
+          let items = itemsRef as? [AXUIElement]
+    else { return }
+    for item in items {
+      var titleRef: AnyObject?
+      if AXUIElementCopyAttributeValue(item, kAXTitleAttribute as CFString, &titleRef) == .success,
+         let title = titleRef as? String, title == appName
+      {
+        dockItem = item
+        return
+      }
+    }
+    dockItem = nil
+  }
+
+  private func currentItemFrame() -> CGRect? {
+    if dockItem == nil {
+      findDockItem()
+    }
+    guard let item = dockItem else { return nil }
+    var posRef: AnyObject?
+    var sizeRef: AnyObject?
+    guard AXUIElementCopyAttributeValue(item, kAXPositionAttribute as CFString, &posRef) == .success,
+          AXUIElementCopyAttributeValue(item, kAXSizeAttribute as CFString, &sizeRef) == .success,
+          let axPos = posRef, let axSize = sizeRef
+    else {
+      dockItem = nil
+      return nil
+    }
+    var pos = CGPoint.zero
+    var size = CGSize.zero
+    guard AXValueGetValue(axPos as! AXValue, .cgPoint, &pos),
+          AXValueGetValue(axSize as! AXValue, .cgSize, &size)
+    else { return nil }
+    return CGRect(origin: pos, size: size)
+  }
+
+  private func isFrameVisible(_ frame: CGRect) -> Bool {
+    guard let primary = NSScreen.screens.first else { return false }
+    let primaryHeight = primary.frame.height
+    // AX (top-left origin) -> NSScreen (bottom-left origin of primary)
+    let nsRect = NSRect(
+      x: frame.minX,
+      y: primaryHeight - frame.maxY,
+      width: frame.width,
+      height: frame.height
+    )
+    return NSScreen.screens.contains { $0.frame.intersects(nsRect) }
+  }
+
+  deinit {
+    timer?.invalidate()
+  }
+}
