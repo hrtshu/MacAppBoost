@@ -117,7 +117,26 @@ final class DockTracker {
       width: frame.width,
       height: frame.height
     )
-    return NSScreen.screens.contains { $0.frame.intersects(nsRect) }
+    for screen in NSScreen.screens {
+      let screenFrame = screen.frame
+      // Require full containment so a sliding-out item that straddles two
+      // screens is treated as not visible the moment it crosses the edge.
+      guard screenFrame.contains(nsRect) else { continue }
+      // A visible Dock item is anchored to one of its screen's non-top edges
+      // (bottom / left / right). When the Dock auto-hides, items that have
+      // fully spilled into a neighbor screen end up far from any anchoring
+      // edge, so all of these margins will exceed the item's own size.
+      let bottomMargin = nsRect.minY - screenFrame.minY
+      let leftMargin = nsRect.minX - screenFrame.minX
+      let rightMargin = screenFrame.maxX - nsRect.maxX
+      if bottomMargin <= nsRect.height
+        || leftMargin <= nsRect.width
+        || rightMargin <= nsRect.width
+      {
+        return true
+      }
+    }
+    return false
   }
 
   deinit {
