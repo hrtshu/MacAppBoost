@@ -96,7 +96,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       toggleCurrentPin()
       return
     }
-    runningApp(withBundleIdentifier: bundleId)?.hide()
+    guard let app = runningApp(withBundleIdentifier: bundleId) else { return }
+    if windowCount(of: app) > 1, closeFocusedWindow(of: app) {
+      return
+    }
+    app.hide()
   }
 
   private func toggleCurrentPin() {
