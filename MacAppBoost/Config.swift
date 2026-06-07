@@ -1,9 +1,34 @@
 import Cocoa
 
+/// What Cmd+W does while this app is frontmost.
+enum CloseBehavior: String {
+  /// Let the app handle Cmd+W natively (close the focused window).
+  case close
+  /// Close the focused window when several are open, but hide the app instead
+  /// of closing its last window.
+  case hide
+}
+
 struct TargetApp: Decodable {
   let path: String
   /// Single key bound to Cmd+Opt+<openKey> to activate/launch this app.
   let openKey: String
+  /// How Cmd+W behaves for this app. Defaults to `.close`.
+  let closeBehavior: CloseBehavior
+
+  private enum CodingKeys: String, CodingKey {
+    case path, openKey, closeBehavior
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    path = try container.decode(String.self, forKey: .path)
+    openKey = try container.decode(String.self, forKey: .openKey)
+    let rawCloseBehavior = try container.decodeIfPresent(String.self, forKey: .closeBehavior)
+    // Unknown / missing values fall back to `.close` rather than failing the
+    // whole config load.
+    closeBehavior = rawCloseBehavior.flatMap(CloseBehavior.init(rawValue:)) ?? .close
+  }
 
   var url: URL {
     URL(fileURLWithPath: (path as NSString).expandingTildeInPath)

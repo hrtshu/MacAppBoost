@@ -4,6 +4,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   private let hotKeys = HotKeyManager()
   private var pinControllers: [String: PinController] = [:]
   private var dockBadges: [String: DockBadgeController] = [:]
+  private var targetsByBundleId: [String: TargetApp] = [:]
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     checkAccessibilityPermissions()
@@ -25,6 +26,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
       pinControllers[bundleId] = pinController
       dockBadges[bundleId] = badge
+      targetsByBundleId[bundleId] = target
     }
 
     hotKeys.onActivateOrLaunch = { [weak self] openKey in
@@ -46,7 +48,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     nc.addObserver(self, selector: #selector(handleAppUnhidden(_:)),
                    name: NSWorkspace.didUnhideApplicationNotification, object: nil)
 
-    hotKeys.setTargetFrontmost(currentFrontTarget() != nil)
+    let front = currentFrontTarget()
+    hotKeys.setTargetFrontmost(
+      front != nil,
+      hideOnClose: front.map { targetsByBundleId[$0.bundleId]?.closeBehavior == .hide } ?? false
+    )
   }
 
   private func currentFrontTarget() -> (bundleId: String, controller: PinController)? {
@@ -60,32 +66,40 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     guard let target = targetApps.first(where: { $0.openKey == openKey }) else { return }
 
     if let bundleId = target.bundleIdentifier,
-       let app = runningApp(withBundleIdentifier: bundleId)
+       let app = runningApp(withBundleIdentifier: bundleId),
+       NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundleId,
+       windowCount(of: app) > 0
     {
-      let isFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundleId
-      if isFront {
-        if pinControllers[bundleId]?.isPinned == false {
-          app.hide()
-        }
-      } else {
-        centerWindow(of: app)
-        app.activate()
+      // Already frontmost with at least one window: toggle to hidden (unless
+      // pinned). When frontmost but window-less, fall through to reopen a window.
+      if pinControllers[bundleId]?.isPinned == false {
+        app.hide()
       }
       return
     }
 
+    // Not frontmost (or not running). openApplication both activates the app and
+    // sends a reopen event, so a window appears even when the app currently has
+    // none — the same behavior as clicking the Dock icon. NSRunningApplication
+    // .activate() only brings existing windows forward and won't create one.
     NSWorkspace.shared.openApplication(
       at: target.url,
       configuration: NSWorkspace.OpenConfiguration()
     ) { app, error in
       if let error = error {
-        print("Failed to launch app at \(target.url.path). Error: \(error)")
+        print("Failed to open app at \(target.url.path). Error: \(error)")
         return
       }
       guard let app = app else { return }
-      // Window may not exist immediately after launch; wait briefly.
-      DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-        centerWindow(of: app)
+      DispatchQueue.main.async {
+        if windowCount(of: app) > 0 {
+          centerWindow(of: app)
+        } else {
+          // Reopen-created window may not exist immediately; wait briefly.
+          DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            centerWindow(of: app)
+          }
+        }
       }
     }
   }
@@ -119,8 +133,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   private func handleAppActivation(_ notification: Notification) {
     guard let activated = notificationApp(notification) else { return }
     let activatedBundleId = activated.bundleIdentifier
-    let isAnyTarget = activatedBundleId.flatMap { pinControllers[$0] } != nil
-    hotKeys.setTargetFrontmost(isAnyTarget)
+    let activatedTarget = activatedBundleId.flatMap { targetsByBundleId[$0] }
+    hotKeys.setTargetFrontmost(
+      activatedTarget != nil,
+      hideOnClose: activatedTarget?.closeBehavior == .hide
+    )
     for (bundleId, controller) in pinControllers {
       if bundleId == activatedBundleId {
         controller.targetActivated()

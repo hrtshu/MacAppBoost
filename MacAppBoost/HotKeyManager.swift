@@ -3,8 +3,9 @@ import Magnet
 import Sauce
 
 /// Owns the global hot keys. Cmd+Opt+<openKey> hot keys are always active for
-/// each configured key; Cmd+W and Cmd+' are only active while one of the
-/// target apps is frontmost.
+/// each configured key; Cmd+' is active while any target app is frontmost, and
+/// Cmd+W is intercepted only while a target whose closeBehavior is `.hide` is
+/// frontmost.
 final class HotKeyManager: NSObject {
   var onActivateOrLaunch: ((String) -> Void)?
   var onHide: (() -> Void)?
@@ -31,9 +32,15 @@ final class HotKeyManager: NSObject {
     }
   }
 
-  func setTargetFrontmost(_ frontmost: Bool) {
+  /// Call when the frontmost app changes. `hideOnClose` controls whether Cmd+W
+  /// is intercepted to hide the app; Cmd+' (pin) is active for any target.
+  func setTargetFrontmost(_ frontmost: Bool, hideOnClose: Bool = false) {
     if frontmost {
-      registerHide()
+      if hideOnClose {
+        registerHide()
+      } else {
+        unregisterHide()
+      }
       registerPin()
     } else {
       unregisterHide()
