@@ -74,7 +74,7 @@ final class AutoHideController {
   private func setupOverlay() {
     guard let app = runningTargetApp() else { return }
 
-    let overlay = PinOverlayWindow(text: "🙈 Auto-hide")
+    let overlay = PinOverlayWindow(symbolName: "eye.slash.fill", text: "Auto-hide", withBackground: true)
     hideOverlay = overlay
 
     appTracker = ApplicationTracker(processIdentifier: app.processIdentifier) { [weak self] in

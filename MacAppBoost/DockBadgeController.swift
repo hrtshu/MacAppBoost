@@ -27,9 +27,11 @@ final class DockBadgeController {
       level: .statusBar
     )
     hideOverlay = PinOverlayWindow(
-      text: "🙈",
-      fontSize: 12,
-      withBackground: false,
+      symbolName: "eye.slash.fill",
+      pointSize: 8,
+      withBackground: true,
+      paddingX: 3,
+      paddingY: 4,
       level: .statusBar
     )
     tracker = DockTracker(targetURL: targetURL) { [weak self] frame in
