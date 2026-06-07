@@ -1,25 +1,25 @@
 import Cocoa
 
-/// Renders persistent overlays on a target app's Dock icon: a shortcut digit
+/// Renders persistent overlays on a target app's Dock icon: a shortcut key
 /// always (when the Dock is visible), and a pin emoji in the corner when the
 /// associated target is currently pinned.
 final class DockBadgeController {
-  private let digit: Int
+  private let openKey: String
   private let targetURL: URL
-  private var digitOverlay: PinOverlayWindow?
+  private var keyOverlay: PinOverlayWindow?
   private var pinOverlay: PinOverlayWindow?
   private var tracker: DockTracker?
   private var lastIconFrame: CGRect?
   private var pinned: Bool = false
 
-  init(digit: Int, targetURL: URL) {
-    self.digit = digit
+  init(openKey: String, targetURL: URL) {
+    self.openKey = openKey
     self.targetURL = targetURL
   }
 
   func start() {
-    digitOverlay = PinOverlayWindow(
-      text: "\(digit)",
+    keyOverlay = PinOverlayWindow(
+      text: openKey.uppercased(),
       fontSize: 11,
       withBackground: true,
       paddingX: 4,
@@ -46,11 +46,11 @@ final class DockBadgeController {
   private func handleFrame(_ frame: CGRect?) {
     lastIconFrame = frame
     guard let frame = frame else {
-      digitOverlay?.orderOut(nil)
+      keyOverlay?.orderOut(nil)
       pinOverlay?.orderOut(nil)
       return
     }
-    positionDigit(in: frame)
+    positionKey(in: frame)
     refreshPinOverlay()
   }
 
@@ -69,11 +69,11 @@ final class DockBadgeController {
   /// surrounding hit-area / label padding).
   private static let insetXRatio: CGFloat = 0.16
   private static let insetYRatio: CGFloat = 0.24
-  /// The pin sits closer to the right edge than the digit does to the left.
+  /// The pin sits closer to the right edge than the key does to the left.
   private static let pinInsetXRatio: CGFloat = 0.12
 
-  private func positionDigit(in iconFrame: CGRect) {
-    guard let overlay = digitOverlay, let primary = NSScreen.screens.first else { return }
+  private func positionKey(in iconFrame: CGRect) {
+    guard let overlay = keyOverlay, let primary = NSScreen.screens.first else { return }
     let primaryHeight = primary.frame.height
     let nsIconX = iconFrame.minX
     let nsIconY = primaryHeight - iconFrame.maxY

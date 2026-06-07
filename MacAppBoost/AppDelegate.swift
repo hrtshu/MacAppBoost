@@ -8,7 +8,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ notification: Notification) {
     checkAccessibilityPermissions()
 
-    for (digit, target) in targetApps {
+    for target in targetApps {
       guard let bundleId = target.bundleIdentifier else {
         print("Warning: failed to resolve bundle identifier for \(target.url.path).")
         continue
@@ -17,7 +17,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       let pinController = PinController(
         runningTargetApp: { runningApp(withBundleIdentifier: bundleId) }
       )
-      let badge = DockBadgeController(digit: digit, targetURL: target.url)
+      let badge = DockBadgeController(openKey: target.openKey, targetURL: target.url)
       pinController.onPinChanged = { [weak badge] pinned in
         badge?.setPinned(pinned)
       }
@@ -27,12 +27,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       dockBadges[bundleId] = badge
     }
 
-    hotKeys.onActivateOrLaunch = { [weak self] digit in
-      self?.activateOrLaunchTarget(forDigit: digit)
+    hotKeys.onActivateOrLaunch = { [weak self] openKey in
+      self?.activateOrLaunchTarget(forOpenKey: openKey)
     }
     hotKeys.onHide = { [weak self] in self?.hideCurrentTarget() }
     hotKeys.onTogglePin = { [weak self] in self?.toggleCurrentPin() }
-    hotKeys.start(digits: Array(targetApps.keys))
+    hotKeys.start(openKeys: targetApps.map(\.openKey))
 
     let nc = NSWorkspace.shared.notificationCenter
     nc.addObserver(self, selector: #selector(handleAppActivation(_:)),
@@ -56,8 +56,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     return (bundleId, controller)
   }
 
-  private func activateOrLaunchTarget(forDigit digit: Int) {
-    guard let target = targetApps[digit] else { return }
+  private func activateOrLaunchTarget(forOpenKey openKey: String) {
+    guard let target = targetApps.first(where: { $0.openKey == openKey }) else { return }
 
     if let bundleId = target.bundleIdentifier,
        let app = runningApp(withBundleIdentifier: bundleId)

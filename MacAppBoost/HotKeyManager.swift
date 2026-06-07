@@ -1,11 +1,12 @@
 import Cocoa
 import Magnet
+import Sauce
 
-/// Owns the global hot keys. Cmd+Opt+<digit> hot keys are always active for
-/// each configured digit; Cmd+W and Cmd+' are only active while one of the
+/// Owns the global hot keys. Cmd+Opt+<openKey> hot keys are always active for
+/// each configured key; Cmd+W and Cmd+' are only active while one of the
 /// target apps is frontmost.
 final class HotKeyManager: NSObject {
-  var onActivateOrLaunch: ((Int) -> Void)?
+  var onActivateOrLaunch: ((String) -> Void)?
   var onHide: (() -> Void)?
   var onTogglePin: (() -> Void)?
 
@@ -13,14 +14,17 @@ final class HotKeyManager: NSObject {
   private var hideHotKey: HotKey?
   private var pinHotKey: HotKey?
 
-  func start(digits: [Int]) {
-    for digit in digits {
-      guard let combo = Self.activateKeyCombo(forDigit: digit) else { continue }
+  func start(openKeys: [String]) {
+    for openKey in openKeys {
+      guard let combo = Self.activateKeyCombo(forKey: openKey) else {
+        print("Warning: unknown openKey \"\(openKey)\" in config.")
+        continue
+      }
       let hotKey = HotKey(
-        identifier: "CommandOption\(digit)",
+        identifier: "CommandOption-\(openKey)",
         keyCombo: combo
       ) { [weak self] _ in
-        self?.onActivateOrLaunch?(digit)
+        self?.onActivateOrLaunch?(openKey)
       }
       hotKey.register()
       activateHotKeys.append(hotKey)
@@ -72,20 +76,8 @@ final class HotKeyManager: NSObject {
     pinHotKey = nil
   }
 
-  private static func activateKeyCombo(forDigit digit: Int) -> KeyCombo? {
-    let modifiers: NSEvent.ModifierFlags = [.command, .option]
-    switch digit {
-    case 0: return KeyCombo(key: .zero, cocoaModifiers: modifiers)
-    case 1: return KeyCombo(key: .one, cocoaModifiers: modifiers)
-    case 2: return KeyCombo(key: .two, cocoaModifiers: modifiers)
-    case 3: return KeyCombo(key: .three, cocoaModifiers: modifiers)
-    case 4: return KeyCombo(key: .four, cocoaModifiers: modifiers)
-    case 5: return KeyCombo(key: .five, cocoaModifiers: modifiers)
-    case 6: return KeyCombo(key: .six, cocoaModifiers: modifiers)
-    case 7: return KeyCombo(key: .seven, cocoaModifiers: modifiers)
-    case 8: return KeyCombo(key: .eight, cocoaModifiers: modifiers)
-    case 9: return KeyCombo(key: .nine, cocoaModifiers: modifiers)
-    default: return nil
-    }
+  private static func activateKeyCombo(forKey openKey: String) -> KeyCombo? {
+    guard let key = Key(character: openKey, virtualKeyCode: nil) else { return nil }
+    return KeyCombo(key: key, cocoaModifiers: [.command, .option])
   }
 }
