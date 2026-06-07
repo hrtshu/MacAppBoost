@@ -1,6 +1,6 @@
 import Cocoa
 
-struct TargetApp {
+struct TargetApp: Decodable {
   let path: String
 
   var url: URL {
@@ -16,27 +16,31 @@ struct TargetApp {
   }
 }
 
-/// Newline-separated list of app paths. Line N (1-indexed) is bound to digit N
-/// for N=1..9; line 10 is bound to digit 0. Blank lines leave that digit
-/// unbound.
-private let configPath = "~/.config/mac-app-boost/apps"
+/// JSON config: `{ "apps": [ { "path": "..." }, ... ] }`. App N (1-indexed in
+/// the array) is bound to digit N for N=1..9; the 10th app is bound to digit 0.
+/// Apps beyond the 10th are ignored.
+private struct Config: Decodable {
+  let apps: [TargetApp]
+}
+
+private let configPath = "~/.config/mac-app-boost/config.json"
 
 private func loadTargetApps() -> [Int: TargetApp] {
   let expandedPath = (configPath as NSString).expandingTildeInPath
-  guard let contents = try? String(contentsOfFile: expandedPath, encoding: .utf8) else {
+  guard let data = FileManager.default.contents(atPath: expandedPath),
+    let config = try? JSONDecoder().decode(Config.self, from: data)
+  else {
     return [:]
   }
   var result: [Int: TargetApp] = [:]
-  for (index, line) in contents.components(separatedBy: "\n").enumerated() {
-    let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { continue }
+  for (index, app) in config.apps.enumerated() {
     let digit: Int
     switch index {
-    case 0...8: digit = index + 1  // lines 1–9 → digits 1–9
-    case 9: digit = 0              // line 10 → digit 0
-    default: continue              // ignore lines beyond 10
+    case 0...8: digit = index + 1  // apps 1–9 → digits 1–9
+    case 9: digit = 0              // 10th app → digit 0
+    default: continue              // ignore apps beyond the 10th
     }
-    result[digit] = TargetApp(path: trimmed)
+    result[digit] = app
   }
   return result
 }
