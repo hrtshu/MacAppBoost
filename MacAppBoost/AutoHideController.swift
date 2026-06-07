@@ -36,8 +36,15 @@ final class AutoHideController {
     shouldHide = false
   }
 
+  /// Applies the configured initial auto-hide state at startup.
+  func applyInitialState(autoHide: Bool) {
+    guard autoHide else { return }
+    shouldHide = true
+  }
+
   func targetActivated() {
     guard shouldHide else { return }
+    ensureOverlaySetup()
     showOverlayForFocusedWindow()
   }
 
@@ -52,7 +59,16 @@ final class AutoHideController {
 
   func targetUnhidden() {
     guard shouldHide else { return }
+    ensureOverlaySetup()
     showOverlayForFocusedWindow()
+  }
+
+  /// Builds the overlay lazily when `shouldHide` was enabled (e.g. via config)
+  /// while the app wasn't yet running, so `setupOverlay` had nothing to attach
+  /// to. A no-op once the overlay exists.
+  private func ensureOverlaySetup() {
+    guard appTracker == nil else { return }
+    setupOverlay()
   }
 
   private func setupOverlay() {

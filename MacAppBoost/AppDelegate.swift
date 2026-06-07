@@ -23,6 +23,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         badge?.setShouldHide(shouldHide)
       }
       badge.start()
+      hideController.applyInitialState(autoHide: target.autoHide)
 
       hideControllers[bundleId] = hideController
       dockBadges[bundleId] = badge

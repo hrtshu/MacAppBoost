@@ -15,9 +15,12 @@ struct TargetApp: Decodable {
   let openKey: String
   /// How Cmd+W behaves for this app. Defaults to `.close`.
   let closeBehavior: CloseBehavior
+  /// Initial auto-hide state: when true, the app starts out hiding on
+  /// deactivation. Can be toggled at runtime with Cmd+'. Defaults to false.
+  let autoHide: Bool
 
   private enum CodingKeys: String, CodingKey {
-    case path, openKey, closeBehavior
+    case path, openKey, closeBehavior, autoHide
   }
 
   init(from decoder: Decoder) throws {
@@ -28,6 +31,7 @@ struct TargetApp: Decodable {
     // Unknown / missing values fall back to `.close` rather than failing the
     // whole config load.
     closeBehavior = rawCloseBehavior.flatMap(CloseBehavior.init(rawValue:)) ?? .close
+    autoHide = try container.decodeIfPresent(Bool.self, forKey: .autoHide) ?? false
   }
 
   var url: URL {
