@@ -1,25 +1,26 @@
 import Cocoa
 
-/// Owns the pin state for a single target app and its window-corner badge,
-/// driven by lifecycle hooks called from AppDelegate. The Dock badge is
-/// managed separately by `DockBadgeController` and notified via
-/// `onPinChanged`.
-final class PinController {
+/// Owns the auto-hide state for a single target app and its window-corner
+/// badge, driven by lifecycle hooks called from AppDelegate. When `shouldHide`
+/// is on the app auto-hides on deactivation (handled in AppDelegate). The Dock
+/// badge is managed separately by `DockBadgeController` and notified via
+/// `onShouldHideChanged`.
+final class AutoHideController {
   private let runningTargetApp: () -> NSRunningApplication?
 
-  private var pinOverlay: PinOverlayWindow?
+  private var hideOverlay: PinOverlayWindow?
   private var appTracker: ApplicationTracker?
 
-  var onPinChanged: ((Bool) -> Void)?
+  var onShouldHideChanged: ((Bool) -> Void)?
 
-  private(set) var isPinned: Bool = false {
+  private(set) var shouldHide: Bool = false {
     didSet {
-      if isPinned {
+      if shouldHide {
         setupOverlay()
       } else {
         teardownOverlay()
       }
-      onPinChanged?(isPinned)
+      onShouldHideChanged?(shouldHide)
     }
   }
 
@@ -28,37 +29,37 @@ final class PinController {
   }
 
   func toggle() {
-    isPinned.toggle()
+    shouldHide.toggle()
   }
 
   func clear() {
-    isPinned = false
+    shouldHide = false
   }
 
   func targetActivated() {
-    guard isPinned else { return }
+    guard shouldHide else { return }
     showOverlayForFocusedWindow()
   }
 
   func targetDeactivated() {
-    guard isPinned else { return }
-    pinOverlay?.orderOut(nil)
+    guard shouldHide else { return }
+    hideOverlay?.orderOut(nil)
   }
 
   func targetHidden() {
-    pinOverlay?.orderOut(nil)
+    hideOverlay?.orderOut(nil)
   }
 
   func targetUnhidden() {
-    guard isPinned else { return }
+    guard shouldHide else { return }
     showOverlayForFocusedWindow()
   }
 
   private func setupOverlay() {
     guard let app = runningTargetApp() else { return }
 
-    let overlay = PinOverlayWindow(text: "📌 Pinned")
-    pinOverlay = overlay
+    let overlay = PinOverlayWindow(text: "🙈 Auto-hide")
+    hideOverlay = overlay
 
     appTracker = ApplicationTracker(processIdentifier: app.processIdentifier) { [weak self] in
       self?.refreshOverlayPosition()
@@ -71,13 +72,13 @@ final class PinController {
   }
 
   private func teardownOverlay() {
-    pinOverlay?.orderOut(nil)
-    pinOverlay = nil
+    hideOverlay?.orderOut(nil)
+    hideOverlay = nil
     appTracker = nil
   }
 
   private func showOverlayForFocusedWindow() {
-    guard let overlay = pinOverlay, let tracker = appTracker else { return }
+    guard let overlay = hideOverlay, let tracker = appTracker else { return }
     tracker.refresh()
     guard let axWindow = tracker.focusedWindow else { return }
     updateOverlayPosition(for: axWindow)
@@ -90,7 +91,7 @@ final class PinController {
   }
 
   private func updateOverlayPosition(for axWindow: AXUIElement) {
-    guard let overlay = pinOverlay else { return }
+    guard let overlay = hideOverlay else { return }
 
     var posRef: AnyObject?
     var sizeRef: AnyObject?

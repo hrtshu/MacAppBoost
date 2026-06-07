@@ -1,16 +1,16 @@
 import Cocoa
 
 /// Renders persistent overlays on a target app's Dock icon: a shortcut key
-/// always (when the Dock is visible), and a pin emoji in the corner when the
-/// associated target is currently pinned.
+/// always (when the Dock is visible), and an auto-hide emoji in the corner when
+/// the associated target currently auto-hides on deactivation.
 final class DockBadgeController {
   private let openKey: String
   private let targetURL: URL
   private var keyOverlay: PinOverlayWindow?
-  private var pinOverlay: PinOverlayWindow?
+  private var hideOverlay: PinOverlayWindow?
   private var tracker: DockTracker?
   private var lastIconFrame: CGRect?
-  private var pinned: Bool = false
+  private var shouldHide: Bool = false
 
   init(openKey: String, targetURL: URL) {
     self.openKey = openKey
@@ -26,8 +26,8 @@ final class DockBadgeController {
       paddingY: 1,
       level: .statusBar
     )
-    pinOverlay = PinOverlayWindow(
-      text: "📌",
+    hideOverlay = PinOverlayWindow(
+      text: "🙈",
       fontSize: 12,
       withBackground: false,
       level: .statusBar
@@ -37,30 +37,30 @@ final class DockBadgeController {
     }
   }
 
-  func setPinned(_ pinned: Bool) {
-    guard self.pinned != pinned else { return }
-    self.pinned = pinned
-    refreshPinOverlay()
+  func setShouldHide(_ shouldHide: Bool) {
+    guard self.shouldHide != shouldHide else { return }
+    self.shouldHide = shouldHide
+    refreshHideOverlay()
   }
 
   private func handleFrame(_ frame: CGRect?) {
     lastIconFrame = frame
     guard let frame = frame else {
       keyOverlay?.orderOut(nil)
-      pinOverlay?.orderOut(nil)
+      hideOverlay?.orderOut(nil)
       return
     }
     positionKey(in: frame)
-    refreshPinOverlay()
+    refreshHideOverlay()
   }
 
-  private func refreshPinOverlay() {
-    guard let pinOverlay = pinOverlay else { return }
-    if pinned, let frame = lastIconFrame {
-      positionPin(in: frame)
-      pinOverlay.orderFront(nil)
+  private func refreshHideOverlay() {
+    guard let hideOverlay = hideOverlay else { return }
+    if shouldHide, let frame = lastIconFrame {
+      positionHide(in: frame)
+      hideOverlay.orderFront(nil)
     } else {
-      pinOverlay.orderOut(nil)
+      hideOverlay.orderOut(nil)
     }
   }
 
@@ -69,8 +69,8 @@ final class DockBadgeController {
   /// surrounding hit-area / label padding).
   private static let insetXRatio: CGFloat = 0.16
   private static let insetYRatio: CGFloat = 0.24
-  /// The pin sits closer to the right edge than the key does to the left.
-  private static let pinInsetXRatio: CGFloat = 0.12
+  /// The hide badge sits closer to the right edge than the key does to the left.
+  private static let hideInsetXRatio: CGFloat = 0.12
 
   private func positionKey(in iconFrame: CGRect) {
     guard let overlay = keyOverlay, let primary = NSScreen.screens.first else { return }
@@ -87,14 +87,14 @@ final class DockBadgeController {
     overlay.orderFront(nil)
   }
 
-  private func positionPin(in iconFrame: CGRect) {
-    guard let overlay = pinOverlay, let primary = NSScreen.screens.first else { return }
+  private func positionHide(in iconFrame: CGRect) {
+    guard let overlay = hideOverlay, let primary = NSScreen.screens.first else { return }
     let primaryHeight = primary.frame.height
     let nsIconX = iconFrame.minX
     let nsIconY = primaryHeight - iconFrame.maxY
     let overlayWidth = overlay.frame.width
     let overlayHeight = overlay.frame.height
-    let insetX = iconFrame.width * Self.pinInsetXRatio
+    let insetX = iconFrame.width * Self.hideInsetXRatio
     let insetY = iconFrame.height * Self.insetYRatio
     // Top-right corner, inset into the icon image.
     let nsX = nsIconX + iconFrame.width - overlayWidth - insetX

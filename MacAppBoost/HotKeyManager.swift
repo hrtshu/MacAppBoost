@@ -3,17 +3,17 @@ import Magnet
 import Sauce
 
 /// Owns the global hot keys. Cmd+Opt+<openKey> hot keys are always active for
-/// each configured key; Cmd+' is active while any target app is frontmost, and
-/// Cmd+W is intercepted only while a target whose closeBehavior is `.hide` is
-/// frontmost.
+/// each configured key; Cmd+' (toggle auto-hide) is active while any target app
+/// is frontmost, and Cmd+W is intercepted only while a target whose
+/// closeBehavior is `.hide` is frontmost.
 final class HotKeyManager: NSObject {
   var onActivateOrLaunch: ((String) -> Void)?
   var onHide: (() -> Void)?
-  var onTogglePin: (() -> Void)?
+  var onToggleAutoHide: (() -> Void)?
 
   private var activateHotKeys: [HotKey] = []
   private var hideHotKey: HotKey?
-  private var pinHotKey: HotKey?
+  private var toggleAutoHideHotKey: HotKey?
 
   func start(openKeys: [String]) {
     for openKey in openKeys {
@@ -33,7 +33,8 @@ final class HotKeyManager: NSObject {
   }
 
   /// Call when the frontmost app changes. `hideOnClose` controls whether Cmd+W
-  /// is intercepted to hide the app; Cmd+' (pin) is active for any target.
+  /// is intercepted to hide the app; Cmd+' (toggle auto-hide) is active for any
+  /// target.
   func setTargetFrontmost(_ frontmost: Bool, hideOnClose: Bool = false) {
     if frontmost {
       if hideOnClose {
@@ -41,15 +42,15 @@ final class HotKeyManager: NSObject {
       } else {
         unregisterHide()
       }
-      registerPin()
+      registerToggleAutoHide()
     } else {
       unregisterHide()
-      unregisterPin()
+      unregisterToggleAutoHide()
     }
   }
 
   @objc private func handleHide() { onHide?() }
-  @objc private func handleTogglePin() { onTogglePin?() }
+  @objc private func handleToggleAutoHide() { onToggleAutoHide?() }
 
   private func registerHide() {
     guard hideHotKey == nil else { return }
@@ -67,20 +68,20 @@ final class HotKeyManager: NSObject {
     hideHotKey = nil
   }
 
-  private func registerPin() {
-    guard pinHotKey == nil else { return }
+  private func registerToggleAutoHide() {
+    guard toggleAutoHideHotKey == nil else { return }
     let combo = KeyCombo(key: .quote, cocoaModifiers: [.command])
     let hotKey = HotKey(
       identifier: "CommandQuote", keyCombo: combo, target: self,
-      action: #selector(handleTogglePin)
+      action: #selector(handleToggleAutoHide)
     )
     hotKey.register()
-    pinHotKey = hotKey
+    toggleAutoHideHotKey = hotKey
   }
 
-  private func unregisterPin() {
-    pinHotKey?.unregister()
-    pinHotKey = nil
+  private func unregisterToggleAutoHide() {
+    toggleAutoHideHotKey?.unregister()
+    toggleAutoHideHotKey = nil
   }
 
   private static func activateKeyCombo(forKey openKey: String) -> KeyCombo? {

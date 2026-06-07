@@ -2,7 +2,7 @@ import Cocoa
 
 class AppDelegate: NSObject, NSApplicationDelegate {
   private let hotKeys = HotKeyManager()
-  private var pinControllers: [String: PinController] = [:]
+  private var hideControllers: [String: AutoHideController] = [:]
   private var dockBadges: [String: DockBadgeController] = [:]
   private var targetsByBundleId: [String: TargetApp] = [:]
 
@@ -15,16 +15,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         continue
       }
 
-      let pinController = PinController(
+      let hideController = AutoHideController(
         runningTargetApp: { runningApp(withBundleIdentifier: bundleId) }
       )
       let badge = DockBadgeController(openKey: target.openKey, targetURL: target.url)
-      pinController.onPinChanged = { [weak badge] pinned in
-        badge?.setPinned(pinned)
+      hideController.onShouldHideChanged = { [weak badge] shouldHide in
+        badge?.setShouldHide(shouldHide)
       }
       badge.start()
 
-      pinControllers[bundleId] = pinController
+      hideControllers[bundleId] = hideController
       dockBadges[bundleId] = badge
       targetsByBundleId[bundleId] = target
     }
@@ -33,7 +33,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       self?.activateOrLaunchTarget(forOpenKey: openKey)
     }
     hotKeys.onHide = { [weak self] in self?.hideCurrentTarget() }
-    hotKeys.onTogglePin = { [weak self] in self?.toggleCurrentPin() }
+    hotKeys.onToggleAutoHide = { [weak self] in self?.toggleCurrentAutoHide() }
     hotKeys.start(openKeys: targetApps.map(\.openKey))
 
     let nc = NSWorkspace.shared.notificationCenter
@@ -55,9 +55,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     )
   }
 
-  private func currentFrontTarget() -> (bundleId: String, controller: PinController)? {
+  private func currentFrontTarget() -> (bundleId: String, controller: AutoHideController)? {
     guard let bundleId = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-          let controller = pinControllers[bundleId]
+          let controller = hideControllers[bundleId]
     else { return nil }
     return (bundleId, controller)
   }
@@ -70,11 +70,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
        NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundleId,
        windowCount(of: app) > 0
     {
-      // Already frontmost with at least one window: toggle to hidden (unless
-      // pinned). When frontmost but window-less, fall through to reopen a window.
-      if pinControllers[bundleId]?.isPinned == false {
-        app.hide()
-      }
+      // Already frontmost with at least one window: toggle it to hidden. When
+      // frontmost but window-less, fall through to reopen a window.
+      app.hide()
       return
     }
 
@@ -105,11 +103,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   private func hideCurrentTarget() {
-    guard let (bundleId, controller) = currentFrontTarget() else { return }
-    if controller.isPinned {
-      toggleCurrentPin()
-      return
-    }
+    guard let (bundleId, _) = currentFrontTarget() else { return }
     guard let app = runningApp(withBundleIdentifier: bundleId) else { return }
     if windowCount(of: app) > 1, closeFocusedWindow(of: app) {
       return
@@ -117,12 +111,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     app.hide()
   }
 
-  private func toggleCurrentPin() {
+  private func toggleCurrentAutoHide() {
     guard let (_, controller) = currentFrontTarget() else { return }
+    // Only flip the state; the app stays visible until it next loses focus.
     controller.toggle()
-    if !controller.isPinned {
-      hideCurrentTarget()
-    }
   }
 
   private func notificationApp(_ notification: Notification) -> NSRunningApplication? {
@@ -138,7 +130,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       activatedTarget != nil,
       hideOnClose: activatedTarget?.closeBehavior == .hide
     )
-    for (bundleId, controller) in pinControllers {
+    for (bundleId, controller) in hideControllers {
       if bundleId == activatedBundleId {
         controller.targetActivated()
       } else {
@@ -151,9 +143,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   private func handleAppDeactivation(_ notification: Notification) {
     guard let app = notificationApp(notification),
           let bundleId = app.bundleIdentifier,
-          let controller = pinControllers[bundleId],
+          let controller = hideControllers[bundleId],
           !app.isHidden,
-          !controller.isPinned
+          controller.shouldHide
     else { return }
     app.hide()
   }
@@ -161,7 +153,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   @objc
   private func handleAppTermination(_ notification: Notification) {
     guard let bundleId = notificationApp(notification)?.bundleIdentifier,
-          let controller = pinControllers[bundleId]
+          let controller = hideControllers[bundleId]
     else { return }
     controller.clear()
   }
@@ -169,7 +161,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   @objc
   private func handleAppHidden(_ notification: Notification) {
     guard let bundleId = notificationApp(notification)?.bundleIdentifier,
-          let controller = pinControllers[bundleId]
+          let controller = hideControllers[bundleId]
     else { return }
     controller.targetHidden()
   }
@@ -177,7 +169,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   @objc
   private func handleAppUnhidden(_ notification: Notification) {
     guard let bundleId = notificationApp(notification)?.bundleIdentifier,
-          let controller = pinControllers[bundleId]
+          let controller = hideControllers[bundleId]
     else { return }
     controller.targetUnhidden()
   }
