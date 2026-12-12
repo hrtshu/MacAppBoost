@@ -71,9 +71,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
        NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundleId,
        windowCount(of: app) > 0
     {
-      // Already frontmost with at least one window: toggle it to hidden. When
+      // Already frontmost with at least one window: leave it as is. When
       // frontmost but window-less, fall through to reopen a window.
-      app.hide()
       return
     }
 
